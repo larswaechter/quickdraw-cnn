@@ -3,7 +3,6 @@
 A convolutional neural network that recognizes hand-drawn doodles, trained on Google's [Quick, Draw!](https://github.com/googlecreativelab/quickdraw-dataset) dataset, plus a small web app to try it out.
 
 <p align="center">
-  <b><a href="https://quickdraw-cnn.fly.dev/">Live demo</a></b> ·
   <b><a href="https://larswaechter.dev/blog/recognizing-hand-drawn-doodles/">Blog post</a></b>
 </p>
 
@@ -69,15 +68,6 @@ To use a newly trained model in the web app:
 
 1. Copy the exported `model.tflite` to `webapp/static/models/model.tflite`.
 2. If the categories changed, update `webapp/static/scripts/labels.js` (the order must match the model's output classes).
-
-## Deployment
-
-The web app is deployed on [Fly.io](https://fly.io) using `webapp/Dockerfile` and `webapp/fly.toml`:
-
-```
-cd webapp
-fly deploy
-```
 
 ## License
 
