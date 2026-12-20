@@ -1,45 +1,56 @@
-from uuid import uuid4
-from os import remove
-from PIL import Image, ImageDraw
-from pydantic import BaseModel
-from fastapi import FastAPI
+from io import BytesIO
+from typing import Annotated
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
-from starlette.responses import FileResponse
-from starlette.background import BackgroundTask
+from PIL import Image, ImageDraw
+from pydantic import BaseModel, Field
+
+OUTPUT_SIZE = (28, 28)
+LINE_WIDTH = 3
 
 
 class ImageData(BaseModel):
-    strokes: list
-    box: list
+    # [[[x1, ..., xn], [y1, ..., yn]], ...]
+    strokes: list[Annotated[list[list[float]], Field(min_length=2, max_length=2)]]
+    # [left, top, right, bottom]
+    box: Annotated[list[float], Field(min_length=4, max_length=4)]
 
 
 app = FastAPI()
 
 
 @app.post("/transform")
-async def transform(image_data: ImageData):
-    filepath = "./images/" + str(uuid4()) + ".png"
-    img = transform_img(image_data.strokes, image_data.box)
-    img.save(filepath)
+def transform(image_data: ImageData):
+    try:
+        img = transform_img(image_data.strokes, image_data.box)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
 
-    return FileResponse(filepath, background=BackgroundTask(remove, path=filepath))
-
-
-app.mount("/", StaticFiles(directory="static", html=True), name="static")
+    buffer = BytesIO()
+    img.save(buffer, format="PNG")
+    return Response(content=buffer.getvalue(), media_type="image/png")
 
 
 def transform_img(strokes, box):
-    # Calc cropped image size
-    width = box[2] - box[0]
-    height = box[3] - box[1]
+    width = round(box[2] - box[0])
+    height = round(box[3] - box[1])
+    if width <= 0 or height <= 0:
+        raise ValueError("Bounding box must have a positive size")
 
     image = Image.new("RGB", (width, height), color=(255, 255, 255))
-    image_draw = ImageDraw.Draw(image)
+    draw = ImageDraw.Draw(image)
 
-    for stroke in strokes:
-        positions = []
-        for i in range(0, len(stroke[0])):
-            positions.append((stroke[0][i], stroke[1][i]))
-        image_draw.line(positions, fill=(0, 0, 0), width=3)
+    for xs, ys in strokes:
+        positions = list(zip(xs, ys))
+        if len(positions) == 1:  # single click -> draw a dot
+            positions *= 2
+        if positions:
+            draw.line(positions, fill=(0, 0, 0), width=LINE_WIDTH)
 
-    return image.resize(size=(28, 28))
+    return image.resize(OUTPUT_SIZE)
+
+
+# Must be registered last so it doesn't shadow the API routes
+app.mount("/", StaticFiles(directory="static", html=True), name="static")

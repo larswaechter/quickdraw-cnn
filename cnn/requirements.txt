@@ -1,6 +1,6 @@
-tensorflow==2.6.2
-numpy~=1.19.5
-quickdraw==0.2.0
-matplotlib==3.3.4
-jupyter==1.0.0
-pillow==8.4.0
+tensorflow>=2.20
+quickdraw>=1.0
+matplotlib>=3.9
+jupyter>=1.1
+pillow>=11.0
+tensorboard>=2.20

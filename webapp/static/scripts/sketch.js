@@ -1,12 +1,13 @@
-const WIDTH = 500;
-const HEIGHT = 500;
+const WIDTH = Math.max(240, Math.min(500, document.documentElement.clientWidth - 90));
+const HEIGHT = WIDTH;
 const STROKE_WEIGHT = 3;
-const CROP_PADDING = (REPOS_PADDING = 2);
+const CROP_PADDING = 2;
+const REPOS_PADDING = 2;
 
 let model;
-let pieChart;
 let clicked = false;
-let mousePosition = []
+let $predict, $status, $results, $empty;
+let mousePosition = [];
 
 // Coordinates of the current drawn stroke [[x1, x2, ..., xn], [y1, y2, ..., yn]]
 let strokePixels = [[], []];
@@ -19,7 +20,7 @@ function inRange(n, from, to) {
 }
 
 function setup() {
-    createCanvas(WIDTH, HEIGHT);
+    createCanvas(WIDTH, HEIGHT).parent("sketch");
     strokeWeight(STROKE_WEIGHT);
     stroke("black");
     background("#FFFFFF");
@@ -37,7 +38,7 @@ function mouseMoved() {
         strokePixels[1].push(Math.floor(mouseY));
 
         line(mouseX, mouseY, mousePosition[0], mousePosition[1]);
-        mousePosition = [mouseX, mouseY]
+        mousePosition = [mouseX, mouseY];
     }
 }
 
@@ -50,12 +51,16 @@ function mouseReleased() {
 }
 
 const loadModel = async () => {
-    console.log("Model loading...");
+    try {
+        model = await tflite.loadTFLiteModel("./models/model.tflite");
+        model.predict(tf.zeros([1, 28, 28, 1])); // warmup
 
-    model = await tflite.loadTFLiteModel("./models/model.tflite");
-    model.predict(tf.zeros([1, 28, 28, 1])); // warmup
-
-    console.log(`Model loaded! (${LABELS.length} classes)`);
+        setStatus("Model ready", "ready");
+        $predict.disabled = false;
+    } catch (err) {
+        console.error(err);
+        setStatus("Failed to load model", "error");
+    }
 };
 
 const preprocess = async (cb) => {
@@ -73,7 +78,10 @@ const preprocess = async (cb) => {
             strokes: imageStrokes,
             box: [min.x, min.y, max.x, max.y],
         }),
-    }).then((response) => response.blob());
+    }).then((response) => {
+        if (!response.ok) throw new Error(`Transform failed: ${response.status}`);
+        return response.blob();
+    });
 
     const img = new Image(28, 28);
     img.src = URL.createObjectURL(imageBlob);
@@ -82,58 +90,45 @@ const preprocess = async (cb) => {
         const tensor = tf.tidy(() =>
             tf.browser.fromPixels(img, 1).toFloat().expandDims(0)
         );
+        URL.revokeObjectURL(img.src);
         cb(tensor);
     };
 };
 
-const drawPie = (top3) => {
-    const probs = [];
-    const labels = [];
+const renderResults = (top3) => {
+    $results.replaceChildren(
+        ...top3.map(({ className, probability }) => {
+            const pct = probability * 100;
 
-    for (const pred of top3) {
-        const prop = +pred.probability.toPrecision(2);
-        probs.push(prop);
-        labels.push(`${pred.className} (${prop})`);
-    }
+            const row = document.createElement("li");
+            row.className = "result-row";
 
-    const others = +(
-        1 - probs.reduce((prev, prob) => prev + prob, 0)
-    ).toPrecision(2);
-    probs.push(others);
-    labels.push(`Others (${others})`);
+            const name = document.createElement("span");
+            name.className = "result-name";
+            name.textContent = className;
 
-    if (pieChart) pieChart.destroy();
+            const value = document.createElement("span");
+            value.className = "result-pct";
+            value.textContent = `${pct < 1 ? pct.toFixed(1) : Math.round(pct)}%`;
 
-    const ctx = document.getElementById("predictions").getContext("2d");
-    pieChart = new Chart(ctx, {
-        type: "pie",
-        options: {
-            plugins: {
-                legend: {
-                    position: "bottom",
-                },
-                title: {
-                    display: true,
-                    text: "Top 3 Predictions",
-                },
-            },
-        },
-        data: {
-            labels,
-            datasets: [
-                {
-                    label: "Top 3 predictions",
-                    data: probs,
-                    backgroundColor: [
-                        "rgb(255, 99, 132)",
-                        "rgb(54, 162, 235)",
-                        "rgb(255, 205, 86)",
-                        "rgb(97,96,96)",
-                    ],
-                },
-            ],
-        },
-    });
+            const bar = document.createElement("div");
+            bar.className = "bar";
+            const fill = document.createElement("div");
+            fill.className = "bar-fill";
+            bar.append(fill);
+
+            row.append(name, value, bar);
+            // Animate the bar once it is in the DOM
+            requestAnimationFrame(() => (fill.style.width = `${pct}%`));
+            return row;
+        })
+    );
+    $empty.hidden = true;
+};
+
+const setStatus = (text, state) => {
+    $status.textContent = text;
+    $status.className = `status ${state || ""}`;
 };
 
 const getMinimumCoordinates = () => {
@@ -173,8 +168,8 @@ const getBoundingBox = () => {
     const height = Math.max(...coords_y) - Math.min(...coords_y);
 
     const coords_min = {
-        x: Math.max(0, x_min - CROP_PADDING), // Link Kante anlegen
-        y: Math.max(0, y_min - CROP_PADDING), // Obere Kante anlegen
+        x: Math.max(0, x_min - CROP_PADDING), // Left edge
+        y: Math.max(0, y_min - CROP_PADDING), // Upper edge
     };
     let coords_max;
 
@@ -213,7 +208,10 @@ const predict = async () => {
     if (!LABELS.length) throw new Error("No labels found!");
 
     preprocess((tensor) => {
-        const predictions = model.predict(tensor).dataSync();
+        const output = model.predict(tensor);
+        const predictions = output.dataSync();
+        tensor.dispose();
+        output.dispose();
 
         const top3 = Array.from(predictions)
             .map((p, i) => ({
@@ -224,28 +222,37 @@ const predict = async () => {
             .sort((a, b) => b.probability - a.probability)
             .slice(0, 3);
 
-        drawPie(top3);
-        console.log(top3)
+        renderResults(top3);
     });
 };
 
 const clearCanvas = () => {
     clear();
-    if (pieChart) pieChart.destroy();
+    $results.replaceChildren();
+    $empty.hidden = false;
     background("#FFFFFF");
     imageStrokes = [];
     strokePixels = [[], []];
 };
 
 window.onload = () => {
-    const $submit = document.getElementById("predict");
+    $predict = document.getElementById("predict");
+    $status = document.getElementById("status");
+    $results = document.getElementById("results");
+    $empty = document.getElementById("empty");
     const $clear = document.getElementById("clear");
     const $canvas = document.getElementById("defaultCanvas0");
 
-    loadModel();
-    $canvas.addEventListener("mousedown", (e) => mouseDown(e));
-    $canvas.addEventListener("mousemove", (e) => mouseMoved(e));
+    document.getElementById("class-count").textContent = LABELS.length;
 
-    $submit.addEventListener("click", () => predict($canvas));
+    loadModel();
+    $canvas.addEventListener("mousedown", mouseDown);
+    $canvas.addEventListener("mousemove", mouseMoved);
+
+    // Touch support: p5 updates mouseX/mouseY on touch events as well
+    $canvas.addEventListener("touchstart", mouseDown, { passive: true });
+    $canvas.addEventListener("touchmove", mouseMoved, { passive: true });
+
+    $predict.addEventListener("click", predict);
     $clear.addEventListener("click", clearCanvas);
 };

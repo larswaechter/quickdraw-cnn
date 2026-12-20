@@ -3,71 +3,76 @@
   <head>
     <meta charset="UTF-8" />
     <title>Quick, Draw! Webapp</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, user-scalable=no"
+      name="description"
+      content="Draw a doodle and let a convolutional neural network guess what it is."
     />
-
-    <link
-      rel="stylesheet"
-      href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.1/dist/css/bootstrap.min.css"
-      crossorigin="anonymous"
-    />
-
+    <meta name="color-scheme" content="light dark" />
     <link rel="stylesheet" href="./style.css" />
   </head>
 
   <body>
-    <div class="container p-2">
-      <!-- As a heading -->
-      <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-        <span class="navbar-brand mb-0 h1">Quick, Draw! Webapp</span>
-        <div class="collapse navbar-collapse">
-          <ul class="navbar-nav ml-auto">
-            <li class="nav-item">
-              <a
-                class="nav-link"
-                href="https://github.com/larswaechter/quickdraw-cnn"
-                target="_blank"
-                >GitHub</a
-              >
-            </li>
-          </ul>
-        </div>
-      </nav>
+    <header class="topbar">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">✎</span>
+        Quick, Draw!
+      </a>
+      <a
+        class="topbar-link"
+        href="https://github.com/larswaechter/quickdraw-cnn"
+        target="_blank"
+        rel="noopener"
+        >GitHub</a
+      >
+    </header>
 
-      <div class="content py-3">
-        <div class="row">
-          <div class="col-12 col-md-auto">
-            <main></main>
-            <div class="buttons-container">
-              <button
-                class="btn btn-primary btn-block"
-                id="predict"
-                type="button"
-              >
-                Predict
-              </button>
-              <button class="btn btn-light btn-block" id="clear">Clear</button>
-            </div>
+    <main class="page">
+      <section class="intro">
+        <h1>Draw it. The AI guesses it.</h1>
+        <p>
+          Draw anything on the canvas, then hit <strong>Predict</strong>. A CNN
+          trained on Google's Quick, Draw! dataset recognizes
+          <a
+            href="https://github.com/googlecreativelab/quickdraw-dataset/blob/master/categories.txt"
+            target="_blank"
+            rel="noopener"
+            ><span id="class-count">345</span> categories</a
+          >, right in your browser.
+        </p>
+      </section>
+
+      <div class="grid">
+        <section class="card" aria-labelledby="canvas-title">
+          <div class="card-head">
+            <h2 id="canvas-title">Canvas</h2>
+            <span class="status" id="status" role="status">Loading model…</span>
           </div>
-          <div class="col-12 col-md-auto">
-            <canvas
-              id="predictions"
-              role="img"
-              aria-label="Top 3 predictions"
-              height="500"
-              width="500"
-            ></canvas>
+          <div class="canvas-wrap"><div id="sketch"></div></div>
+          <div class="actions">
+            <button class="btn btn-primary" id="predict" type="button" disabled>
+              Predict
+            </button>
+            <button class="btn btn-ghost" id="clear" type="button">Clear</button>
           </div>
-        </div>
+        </section>
+
+        <section class="card" aria-labelledby="results-title">
+          <div class="card-head">
+            <h2 id="results-title">Top 3 predictions</h2>
+          </div>
+          <p class="empty" id="empty">
+            Nothing yet. Draw something and press Predict.
+          </p>
+          <ol class="results" id="results" aria-live="polite"></ol>
+        </section>
       </div>
-    </div>
+    </main>
+
     <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@2.0.0/dist/tf.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-tflite@0.0.1-alpha.8/dist/tf-tflite.min.js"></script>
 
     <script src="./libs/p5.min.js"></script>
-    <script src="./libs/chart.min.js"></script>
 
     <script src="./scripts/labels.js"></script>
     <script src="./scripts/sketch.js"></script>
